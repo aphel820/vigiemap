@@ -27,6 +27,7 @@ const SHELL_FILES = [
     '/js/pow.js',
     '/js/codes.js',
     '/js/vent.js',
+    '/js/cameras.js',
     '/vendor/leaflet/leaflet.js',
     '/vendor/leaflet/leaflet.css',
     '/vendor/protomaps-leaflet/protomaps-leaflet.js',
@@ -58,7 +59,8 @@ self.addEventListener('fetch', (e) => {
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;
     if (url.pathname.startsWith('/api/')) return; // toujours le réseau, jamais de données périmées
-    if (url.pathname.startsWith('/tiles/')) {
+    // Les caméras recensées vivent comme les morceaux de carte : gardées le jour même et la veille
+    if (url.pathname.startsWith('/tiles/') || url.pathname.startsWith('/cameras/')) {
         e.respondWith(tile(req));
         return;
     }

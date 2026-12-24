@@ -53,7 +53,8 @@ Chacun peut vérifier ce que son téléphone envoie dans Réglages, « Transpare
   justice, ils pourraient être obligés de le noter. Un VPN de confiance, activé avant
   d'ouvrir Vigie, le cache à l'opérateur ; Tor le cacherait à tous.
 - Le serveur voit où est le téléphone, à peu près : la carte s'ouvre sur sa position, donc les
-  morceaux de carte demandés montrent la zone affichée à 1 ou 2 km près, et le flux temps réel suit
+  morceaux de carte demandés montrent la zone affichée à 1 ou 2 km près (les caméras recensées, par carrés
+  d'environ 6 km, quand elles sont affichées et avec « Préparer la zone »), et le flux temps réel suit
   les secteurs d'environ 50 km autour de lui. Il n'en note rien (sa mémoire garde seulement, pour
   aller vite, les grandes régions de carte lues récemment), mais un serveur saisi et trafiqué
   pourrait le noter. Seul Tor cacherait l'adresse IP qui va avec.
@@ -78,7 +79,7 @@ Chacun peut vérifier ce que son téléphone envoie dans Réglages, « Transpare
   (leurs clés, donc l'accès à leurs marques et messages, et le prénom choisi), le code medic
   s'il a été activé (en clair, sauf avec « Ne pas garder le code sur ce téléphone » : il ne vit
   alors qu'en mémoire, le temps que l'appli est ouverte), la demande d'aide en cours et son type, les signalements
-  récents et ceux en attente de réseau, les derniers dangers reçus, et les morceaux de carte du jour et de la veille, voire des jours d'usage
+  récents et ceux en attente de réseau, les derniers dangers reçus, et les morceaux de carte du jour et de la veille (avec les caméras recensées des mêmes zones), voire des jours d'usage
   précédents si Vigie n'a pas été rouverte depuis (ils montrent les zones regardées).
   « Tout effacer » (appui long) vide tout cela sur ce téléphone et retire la demande d'aide
   en cours, mais pas un code court déjà créé ni le dernier message de binôme (ils

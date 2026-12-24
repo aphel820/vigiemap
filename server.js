@@ -9,7 +9,7 @@ import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual, createHash, createHmac, createECDH, createPrivateKey, sign } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { brotliCompress, gzip, constants as zlib } from 'node:zlib';
+import { brotliCompress, brotliDecompress, gzip, constants as zlib } from 'node:zlib';
 import { promisify } from 'node:util';
 import { pipeline } from 'node:stream';
 import { Config } from './config.js';
@@ -21,6 +21,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const VIGIE_VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const TILE_DIR = path.join(ROOT, 'cache', 'tiles');
+const CAM_DIR = Config.camerasDir || path.join(ROOT, 'cameras');
 
 // Refuse de démarrer plutôt que de tourner dégradé sans le dire
 function fatal(msg) {
@@ -80,6 +81,7 @@ const VOTER_RE = /^[a-f0-9]{16,32}$/; // le téléphone n'envoie que 16 ou 32 ca
 const GROUP_RE = /^[a-f0-9]{32}$/;   // adresse du relais binôme : SHA-256 du secret de groupe, 16 octets
 const MEMBER_RE = /^[a-f0-9]{16}$/;  // id de membre (aléatoire, local au téléphone)
 const TILE_RE = /^\/tiles\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(?:png|mvt)$/;
+const CAM_RE = /^\/cameras\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.json$/;
 
 const reports = new Map();
 const helps = new Map();
@@ -906,6 +908,8 @@ async function api(req, res, url) {
             powWindowMs: Config.powWindowMs,
             alertRadiusM: Config.alertRadiusM,
             tiles: tileInfo,
+            // Caméras recensées : null tant qu'elles ne sont pas préparées sur ce serveur (npm run cameras)
+            cameras: camerasMeta(),
             sectorZoom: Config.sectorZoom,
             maxSectors: Config.maxSectors,
             demo: Config.demo,
@@ -1029,6 +1033,54 @@ async function serveTile(res, z, x, y) {
         res.writeHead(502, BASE_HEADERS);
         res.end();
     }
+}
+
+// Caméras recensées : carrés d'environ 6 km préparés par scripts/cameras.mjs (déjà compressés), lus sur
+// le disque à chaque demande et jamais gardés en mémoire. Seule leur fiche (meta.json, quelques octets)
+// l'est, relue au plus une fois par minute : une reconstruction s'applique sans redémarrer Vigie (un
+// redémarrage effacerait tous les dangers en cours).
+let camMeta = null;
+let camMetaAt = -Infinity;
+function camerasMeta() {
+    if (now() - camMetaAt < MIN) return camMeta;
+    camMetaAt = now();
+    try {
+        const m = JSON.parse(readFileSync(path.join(CAM_DIR, 'meta.json'), 'utf8'));
+        const ok = Number.isInteger(m.zoom) && m.zoom >= 8 && m.zoom <= 16 && /^[a-f0-9]{8}$/.test(m.version);
+        // Le jour des données suffit au téléphone (« recensées au 23 décembre »)
+        camMeta = ok ? { zoom: m.zoom, version: m.version, date: /^\d{4}-\d{2}-\d{2}/.test(m.date) ? m.date.slice(0, 10) : null } : null;
+    } catch {
+        camMeta = null;
+    }
+    return camMeta;
+}
+
+const brotliDecompressAsync = promisify(brotliDecompress);
+async function serveCameras(req, res, z, x, y) {
+    const m = camerasMeta();
+    const [zi, xi, yi] = [Number(z), Number(x), Number(y)];
+    if (!m || zi !== m.zoom || xi >= 2 ** zi || yi >= 2 ** zi) return json(res, 404, { error: 'Introuvable.' });
+    // Comme les tuiles : ni cache du navigateur, ni date. Seul le hors ligne de l'appli les garde, deux jours.
+    res.sendDate = false;
+    const headers = { ...BASE_HEADERS, 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
+    let buf;
+    try {
+        buf = await readFile(path.join(CAM_DIR, String(zi), String(xi), `${yi}.json.br`));
+    } catch (e) {
+        if (e.code !== 'ENOENT') {
+            // Jamais le message du système : il contient le chemin du fichier, donc le carré demandé
+            console.error(`Caméras : carré illisible (${e.code || 'erreur'})`);
+            return json(res, 500, { error: 'Erreur serveur.' });
+        }
+        // Aucune caméra recensée dans ce carré
+        res.writeHead(204, headers);
+        return res.end();
+    }
+    // Presque tous les navigateurs acceptent le brotli ; pour les autres, décompressé à la volée (petit)
+    const br = /\bbr\b/.test(String(req.headers['accept-encoding'] || ''));
+    const body = br ? buf : await brotliDecompressAsync(buf);
+    res.writeHead(200, { ...headers, ...(br ? { 'Content-Encoding': 'br' } : {}), 'Content-Length': body.length });
+    res.end(body);
 }
 
 // Fichiers texte compressés une fois pour toutes (brotli, sinon gzip) : sur un réseau saturé,
@@ -1278,6 +1330,8 @@ const handler = async (req, res) => {
         if (pathname.startsWith('/api/')) return await api(req, res, url);
         const tile = TILE_RE.exec(pathname);
         if (tile && req.method === 'GET') return await serveTile(res, ...tile.slice(1));
+        const cam = CAM_RE.exec(pathname);
+        if (cam && req.method === 'GET') return await serveCameras(req, res, ...cam.slice(1));
         if (req.method === 'GET' || req.method === 'HEAD') return await serveStatic(req, res, pathname);
         return json(res, 405, { error: 'Méthode non autorisée.' });
     } catch (e) {

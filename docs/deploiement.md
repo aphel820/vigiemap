@@ -53,8 +53,11 @@ Le détail, pour le faire à la main :
    sudo useradd --system --home /opt/vigie vigie
    sudo chown -R vigie: /opt/vigie
    cd /opt/vigie && sudo -u vigie npm ci --omit=dev && sudo -u vigie npm run carte
+   sudo -u vigie npm run cameras
    ```
    `npm ci` installe exactement les versions de `package-lock.json`, empreintes vérifiées.
+   `npm run cameras` prépare le calque « Caméras recensées » (quelques minutes, 5 Mo sur le
+   disque) ; sans lui, le calque n'apparaît pas dans l'appli.
 5. **Le service.** Créer le code medic dans un fichier lisible par root seulement (il
    ne s'affiche pas à l'écran), copier `deploiement/vigie.service` dans
    `/etc/systemd/system/`, puis démarrer :
@@ -82,13 +85,14 @@ Le détail, pour le faire à la main :
 8. **Diffuser.** Partager l'adresse, par lien ou par QR code. Sur le téléphone, « Ajouter
    à l'écran d'accueil » l'installe comme une appli, sans passer par un store.
 9. **Entretenir.** Une fois par mois : `sudo -u vigie npm run carte`, puis
-   `sudo systemctl restart vigie`. Pour mettre à jour Vigie : recopier les fichiers,
+   `sudo systemctl restart vigie` ; et `sudo -u vigie npm run cameras` (pris en compte dans
+   la minute, sans redémarrage). Pour mettre à jour Vigie : recopier les fichiers,
    `sudo -u vigie npm ci --omit=dev`, redémarrer. Le serveur calcule tout seul la
    version du cache hors ligne (une empreinte de `public/`), et le téléphone reçoit la
    nouvelle version à l'ouverture suivante.
 
-   **Retour arrière** : chaque mise à jour garde la version précédente (sans la carte ni
-   les modules) dans `/root/vigie-precedent.tgz`. Pour y revenir :
+   **Retour arrière** : chaque mise à jour garde la version précédente (sans la carte, les
+   caméras ni les modules) dans `/root/vigie-precedent.tgz`. Pour y revenir :
    ```bash
    tar -xzf /root/vigie-precedent.tgz -C /opt && chown -R vigie:vigie /opt/vigie && systemctl restart vigie
    ```

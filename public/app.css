@@ -48,6 +48,9 @@
     --c-ferme: #C2AC86;
     --c-aide: #2FD36F;
 
+    /* Caméras recensées : pas un danger, une teinte qu'aucun danger n'a */
+    --c-camera: #DD00DD;
+
     --r-plaque: 10px;
     --r-tuile: 14px;
     --r-feuille: 20px;
@@ -72,6 +75,7 @@
     --ombre: 0 3px 0 #0E1012;
     --ombre-mk: 0 2px 0 #0E1012;
     --c-gaz: #CDD5DC;
+    --c-camera: #B000C8;
 
     color-scheme: light;
 }

@@ -36,6 +36,7 @@
     <link rel="modulepreload" href="js/icons.js">
     <link rel="modulepreload" href="js/qr.js">
     <link rel="modulepreload" href="js/pow.js">
+    <link rel="modulepreload" href="js/cameras.js">
     <link rel="modulepreload" href="vendor/protomaps-leaflet/flavors.js">
     <script src="vendor/leaflet/leaflet.js" defer></script>
     <script src="vendor/protomaps-leaflet/protomaps-leaflet.js" defer></script>
@@ -196,8 +197,22 @@
 
         <div class="row row--col">
             <div>
+                <span class="row__label">Caméras recensées</span>
+                <span class="row__hint">Les caméras de surveillance cartographiées par des bénévoles sur OpenStreetMap, avec leur champ de vision estimé. Visibles en zoomant sur la rue.</span>
+                <span class="row__hint row__hint--warn">Beaucoup manquent, et ni les drones, ni les caméras-piétons, ni les téléphones n'y sont : une rue sans caméra sur la carte n'est pas une rue où tu n'es pas filmé·e.</span>
+                <span class="row__hint">Données © contributeurs <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> (licence ODbL)<span id="camDate"></span>. Champs de vision selon le modèle de <a href="https://sunders.uber.space/" target="_blank" rel="noopener noreferrer">Surveillance under Surveillance</a>.</span>
+                <span id="camNone" class="row__hint hidden">Pas encore disponibles sur ce serveur.</span>
+            </div>
+            <div id="camSeg" class="seg hidden" role="group" aria-label="Caméras recensées">
+                <button type="button" data-cam-choice="non">Masquées</button>
+                <button type="button" data-cam-choice="oui">Affichées</button>
+            </div>
+        </div>
+
+        <div class="row row--col">
+            <div>
                 <span class="row__label">Carte sans réseau</span>
-                <span id="zoneHint" class="row__hint">Le jour même ou la veille : zoome sur le lieu de la manif, puis télécharge un carré de 3 km centré sur la carte.</span>
+                <span id="zoneHint" class="row__hint">Le jour même ou la veille : zoome sur le lieu de la manif, puis télécharge un carré de 3 km centré sur la carte, caméras recensées comprises.</span>
                 <span class="row__hint row__hint--warn ios-first hidden">Sur iPhone, installe d'abord Vigie, puis prépare la zone depuis son icône : l'appli installée ne voit pas la carte gardée par Safari.</span>
             </div>
             <button id="zoneBtn" class="btn btn--ghost" type="button"><span data-icon="download"></span>Préparer la zone</button>
@@ -487,7 +502,7 @@
                 <li>Les alertes en poche, si tu les actives (mode medic) : l'adresse d'alerte de ton téléphone et les secteurs que tu couvres, jusqu'à 12 h après ta dernière ouverture de Vigie.</li>
                 <li>Le binôme : des messages chiffrés qu'il ne peut pas lire. Effacés après <span data-cfg="buddyTtlMin">90</span> min sans nouvelles.</li>
                 <li>Un code court de cellule : la clé de la cellule, <span data-cfg="pairTtlH">12</span> h, seulement si tu en crées un. Pendant ce temps, toute personne qui a le code peut entrer dans la cellule.</li>
-                <li>Où tu es, à peu près : la carte s'ouvre sur toi, donc les morceaux de carte demandés montrent la zone affichée (environ 1 à 2 km), et la connexion temps réel suit les secteurs d'environ 50 km autour de ta position. Le serveur n'en note rien ; sa mémoire garde seulement, pour aller vite, les grandes régions de carte lues récemment.</li>
+                <li>Où tu es, à peu près : la carte s'ouvre sur toi, donc les morceaux de carte demandés montrent la zone affichée (environ 1 à 2 km), et la connexion temps réel suit les secteurs d'environ 50 km autour de ta position. Les caméras recensées sont demandées par carrés d'environ 6 km, quand tu les affiches et quand tu prépares une zone. Le serveur n'en note rien ; sa mémoire garde seulement, pour aller vite, les grandes régions de carte lues récemment.</li>
                 <li>Tout est en mémoire : aucun journal des requêtes, aucune adresse IP, et un redémarrage efface tout.</li>
                 <li>Le vent : le serveur demande la météo de ton secteur (environ 50 km) au service Open-Meteo, au plus toutes les <span data-cfg="windRefreshMin">10</span> minutes : au centre en plaine, sur 9 points en montagne, où ton téléphone affiche le plus proche de toi sans le dire au serveur. Open-Meteo voit le serveur Vigie, jamais ton téléphone.</li>
             </ul>
@@ -495,11 +510,15 @@
             <h3 class="row__label">Ce que voit le réseau</h3>
             <p class="row__hint">Ton opérateur mobile, et l'hébergeur du serveur, voient qu'un téléphone se connecte à Vigie et à quelle heure. Pas ce qu'il envoie : c'est chiffré. Pour cacher jusqu'à cela, active un VPN de confiance avant d'ouvrir Vigie. Si tu actives les alertes en poche (mode medic), le service de notification de ton téléphone (Google ou Apple) voit aussi qu'une alerte de Vigie arrive, et quand, jamais où ni pourquoi.</p>
 
+            <h3 class="row__label">Caméras recensées</h3>
+            <p class="row__hint">Ton téléphone les demande au serveur Vigie seulement, jamais à OpenStreetMap ni à un autre service : le serveur les prépare à l'avance pour toute la France. Seules les caméras recensées par des bénévoles apparaissent, et beaucoup manquent. Ni les drones, ni les caméras-piétons, ni les téléphones n'y sont : une rue sans caméra sur la carte n'est pas une rue où tu n'es pas filmé·e. Le champ de vision est estimé (portée selon la hauteur, cône selon l'orientation) : les murs et les arbres ne sont pas pris en compte. Vigie montre, sans proposer de chemin : à toi de choisir.</p>
+            <p class="row__hint">Données © contributeurs <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>, licence ODbL. Champs de vision selon le modèle de <a href="https://sunders.uber.space/" target="_blank" rel="noopener noreferrer">Surveillance under Surveillance</a>.</p>
+
             <h3 class="row__label">Ce que garde ton téléphone</h3>
-            <p class="row__hint">Ta cellule et ton binôme (leurs clés, ton prénom de binôme), le code medic s'il est activé (sauf si tu as choisi de ne pas le garder), ta demande d'aide en cours et son type, tes signalements récents et ceux en attente de réseau, les derniers dangers reçus (effacés dès l'ouverture suivante une fois périmés), et les morceaux de carte du jour et de la veille (les plus anciens s'effacent à l'ouverture suivante de Vigie). « Tout effacer » vide tout cela et retire ta demande d'aide en cours. Il ne retire pas un code court déjà créé ni ton dernier message de binôme (ils s'effacent seuls, en <span data-cfg="pairTtlH">12</span> h et <span data-cfg="buddyTtlMin">90</span> min), ni l'historique de ton navigateur, ni ce que tu as copié ou pris en capture d'écran.</p>
+            <p class="row__hint">Ta cellule et ton binôme (leurs clés, ton prénom de binôme), le code medic s'il est activé (sauf si tu as choisi de ne pas le garder), ta demande d'aide en cours et son type, tes signalements récents et ceux en attente de réseau, les derniers dangers reçus (effacés dès l'ouverture suivante une fois périmés), et les morceaux de carte du jour et de la veille, avec les caméras recensées des mêmes zones (les plus anciens s'effacent à l'ouverture suivante de Vigie). « Tout effacer » vide tout cela et retire ta demande d'aide en cours. Il ne retire pas un code court déjà créé ni ton dernier message de binôme (ils s'effacent seuls, en <span data-cfg="pairTtlH">12</span> h et <span data-cfg="buddyTtlMin">90</span> min), ni l'historique de ton navigateur, ni ce que tu as copié ou pris en capture d'écran.</p>
 
             <h3 class="row__label">Ce que ton téléphone a envoyé</h3>
-            <p class="row__hint">Les 60 derniers envois depuis l'ouverture de l'appli ; les morceaux de carte sont seulement comptés. Ce journal reste sur ton téléphone et s'efface à la fermeture.</p>
+            <p class="row__hint">Les 60 derniers envois depuis l'ouverture de l'appli ; les morceaux de carte et les carrés de caméras sont seulement comptés. Ce journal reste sur ton téléphone et s'efface à la fermeture.</p>
             <p id="transpTiles" class="row__hint"></p>
             <p id="transpEmpty" class="row__hint">Rien pour l'instant.</p>
             <ol id="transpLog" class="transp__log"></ol>

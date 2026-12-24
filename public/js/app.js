@@ -8,6 +8,7 @@ import { qrMatrix } from './qr.js';
 import { solveSync as powSolveInline } from './pow.js';
 import { b32encode, b32decode, cleanCode, medicPrint } from './codes.js';
 import { nearestWind, CALM_KMH } from './vent.js';
+import { CAM_MIN_ZOOM, calqueCameras, carresPour, lireCarre } from './cameras.js';
 import { FLAVORS } from '../vendor/protomaps-leaflet/flavors.js';
 
 const L = window.L;
@@ -30,6 +31,7 @@ const KEY = {
     cell: 'vigie.cell',
     buddy: 'vigie.buddy',
     alerts: 'vigie.alerts',
+    cameras: 'vigie.cameras',
 };
 
 // Configuration de secours si le premier chargement se fait sans réseau
@@ -107,6 +109,7 @@ const state = {
 
 let map;
 let tileLayer;
+let camLayer = null; // caméras recensées, quand elles sont affichées
 let reportLayer;
 let helpLayer;
 let meMarker = null;
@@ -434,6 +437,7 @@ function applyTheme() {
     $$('[data-theme-choice]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeChoice === choice)));
     // Carte vectorielle : un vrai style nuit, redessiné ; les images, elles, sont assombries en CSS
     if (map && isVector()) setupTiles();
+    camLayer?.redraw(); // les caméras prennent les teintes du thème
 }
 
 // ------------------------------------------------------------------ carte
@@ -457,6 +461,10 @@ function initMap() {
     // Si on fait glisser la carte en visant, le viseur ne doit plus suivre le GPS
     map.on('dragstart', () => { state.aimTouched = true; });
     map.on('moveend', resubscribe); // les dangers suivent la région affichée
+    // Caméras recensées : au-dessus de la carte, sous les dangers, sans jamais capter le doigt
+    const camPane = map.createPane('cameras');
+    camPane.style.zIndex = 350;
+    camPane.style.pointerEvents = 'none';
     reportLayer = L.layerGroup().addTo(map);
     helpLayer = L.layerGroup().addTo(map);
 }
@@ -743,14 +751,19 @@ const trustedOnly = () => store.get(KEY.alerts, 'toutes') === 'fiables';
 // Marques saturées : de fausses marques ont pu prendre toute la place, et celle de ta cellule n'a pas pu
 // entrer. On ne peut plus rien affirmer : en « Fiables », on prévient quand même, en le disant.
 const tagsFull = (r) => (r.tags?.length || 0) >= (state.config.maxCellTags || 50);
+// Envois en cours. Le flux en direct peut livrer le danger avant la réponse du serveur, la seule à dire
+// qu'il vient de ce téléphone : sans ça, ton propre signalement sonnait quelques secondes en alerte.
+// Même type à 60 m (la règle de fusion) : c'est celui qu'on est en train d'envoyer.
+const sending = new Set();
+const beingSent = (r) => [...sending].some((s) => s.type === r.type && distance([s.lat, s.lng], [r.lat, r.lng]) <= 60);
 
 function nearestDanger() {
     let best = null;
     let count = 0;
     const strict = trustedOnly();
     for (const r of state.reports.values()) {
-        // Ce que tu viens de signaler toi-même, tu le sais déjà : pas d'alerte
-        if (state.mine.has(r.id)) continue;
+        // Ce que tu viens de signaler toi-même, tu le sais déjà : pas d'alerte (ni pendant l'envoi)
+        if (state.mine.has(r.id) || beingSent(r)) continue;
         if (strict && !seenByCell(r) && !tagsFull(r)) continue;
         const d = distance(state.pos, [r.lat, r.lng]);
         if (d > state.config.alertRadiusM) continue;
@@ -939,6 +952,17 @@ function rememberMine(id, token) {
     saveMine();
 }
 
+// Envoi d'un signalement, marqué « en cours » le temps de la réponse (voir beingSent)
+async function postReport(body, pow) {
+    const s = { type: body.type, lat: body.lat, lng: body.lng };
+    sending.add(s);
+    try {
+        return await api('POST', '/api/reports', body, pow ? { 'X-Pow': pow } : {});
+    } finally {
+        sending.delete(s);
+    }
+}
+
 function saveMine() {
     const o = {};
     for (const [id, v] of state.mine) if (v.until > Date.now()) o[id] = v;
@@ -988,7 +1012,7 @@ async function sendReport(type) {
         return;
     }
     try {
-        const res = await api('POST', '/api/reports', body, pow ? { 'X-Pow': pow } : {});
+        const res = await postReport(body, pow);
         tagAfterReport(res.id, body.voter);
         if (res.merged) {
             // Déjà sur la carte : on a juste confirmé celui de quelqu'un d'autre
@@ -1007,7 +1031,7 @@ async function sendReport(type) {
         queuePush(body);
         toast(e.status === 503
             ? `${t.sent}. Zone saturée : nouvel essai automatique dans un moment.`
-            : `${t.sent}. Envoi dès que le réseau revient.`, { ms: 6000 });
+            : `${t.sent}. Envoi dès que le réseau revient, s'il revient dans les 10 min.`, { ms: 6000 });
     }
 }
 
@@ -1042,12 +1066,14 @@ async function flushQueue() {
     store.set(KEY.queue, []);
     let sent = 0;
     let failed = 0;
+    let tooOld = 0;
     for (const body of q) {
-        if (serverNow() - body.observedAt > 10 * MIN) continue;
+        // Le serveur refuse un danger vu il y a plus de 10 min : on ne l'envoie pas, mais on le dit
+        if (serverNow() - body.observedAt > 10 * MIN) { tooOld++; continue; }
         const pow = await solvePow(`report|${body.type}|${body.lat}|${body.lng}|${body.voter}`);
         if (state.config.powBits && !pow) { queuePush(body); failed++; continue; }
         try {
-            const res = await api('POST', '/api/reports', body, pow ? { 'X-Pow': pow } : {});
+            const res = await postReport(body, pow);
             tagAfterReport(res.id, body.voter);
             rememberMine(res.id, null);
             sent++;
@@ -1057,7 +1083,12 @@ async function flushQueue() {
     }
     flushDelay = failed ? Math.min((flushDelay || 15_000) * 2, 4 * MIN) : 0;
     flushAfter = Date.now() + flushDelay;
-    if (sent) toast(`${sent} signalement${sent > 1 ? 's' : ''} en attente envoyé${sent > 1 ? 's' : ''}`);
+    const s = (n) => (n > 1 ? 's' : '');
+    const said = [];
+    if (sent) said.push(`${sent} signalement${s(sent)} en attente envoyé${s(sent)}`);
+    if (tooOld) said.push(`${tooOld} signalement${s(tooOld)} trop ancien${s(tooOld)} pour partir (plus de 10 min sans réseau)`);
+    if (said.length) toast(said.join('. '), { ms: tooOld ? 8000 : 4000 });
+    if (sent) refreshAlert();
 }
 
 async function voteReport(id, kind) {
@@ -2438,6 +2469,90 @@ function onVisibility() {
     syncCompass();
 }
 
+// ------------------------------------------------------------------ caméras recensées
+
+// Calque éteint par défaut. Demandées au serveur Vigie seulement, par carrés d'environ 6 km, et
+// seulement à partir du zoom de quartier. Les carrés lus restent en mémoire pour la session (les 24
+// derniers) ; sur le téléphone, seul le hors ligne les garde, avec les morceaux de carte.
+const CAM_ATTRIBUTION = 'caméras <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">ODbL</a>, '
+    + 'champs <a href="https://sunders.uber.space/" target="_blank" rel="noopener noreferrer">Sunders</a>';
+const camCarres = new Map(); // « x/y » -> promesse de la liste du carré
+let camKey = '';
+// Ce que le serveur annonce, vérifié : un zoom hors bornes ferait boucler le calcul des carrés
+const camInfo = () => {
+    const c = state.config.cameras;
+    return c && Number.isInteger(c.zoom) && c.zoom >= 8 && c.zoom <= 16 && /^[a-f0-9]{8}$/.test(c.version) ? c : null;
+};
+const camOn = () => store.get(KEY.cameras, false) === true;
+const camUrl = (cle) => `/cameras/${camInfo().zoom}/${cle}.json?v=${camInfo().version}`;
+
+function chargerCarre(cle) {
+    let p = camCarres.get(cle);
+    if (p) {
+        // Le plus récent passe en dernier : ce sont les plus anciens qui sortent
+        camCarres.delete(cle);
+        camCarres.set(cle, p);
+        return p;
+    }
+    p = fetch(camUrl(cle)).then((r) => {
+        if (r.status === 204) return []; // aucune caméra recensée dans ce carré
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+    }).then(lireCarre);
+    // Raté (sans réseau, zone pas préparée) : redemandé au prochain dessin
+    p.catch(() => { if (camCarres.get(cle) === p) camCarres.delete(cle); });
+    camCarres.set(cle, p);
+    while (camCarres.size > 24) camCarres.delete(camCarres.keys().next().value);
+    return p;
+}
+
+// Un magenta qu'aucun type de danger n'a (--c-camera) : une caméra n'est pas un danger, et un champ de
+// vision ne doit jamais se confondre avec un nuage de gaz
+function couleursCam() {
+    const s = getComputedStyle(document.documentElement);
+    return { champ: s.getPropertyValue('--c-camera').trim(), point: s.getPropertyValue('--c-camera').trim(), bord: s.getPropertyValue('--fond').trim() };
+}
+
+// Pose ou retire le calque selon le réglage et ce que le serveur propose (nouvelles données : redessiné)
+function applyCameras() {
+    const info = camInfo();
+    const key = info ? `${info.zoom}:${info.version}` : '';
+    const want = Boolean(map && info && camOn());
+    if (camLayer && (!want || key !== camKey)) {
+        map.removeLayer(camLayer);
+        camLayer = null;
+    }
+    if (!want || key !== camKey) camCarres.clear();
+    camKey = key;
+    if (want && !camLayer) {
+        camLayer = calqueCameras(L, { zoom: info.zoom, charger: chargerCarre, couleurs: couleursCam, attribution: CAM_ATTRIBUTION });
+        camLayer.addTo(map);
+    }
+    renderCamChoice();
+}
+
+function renderCamChoice() {
+    const info = camInfo();
+    $('#camSeg').classList.toggle('hidden', !info);
+    $('#camNone').classList.toggle('hidden', Boolean(info));
+    const on = camOn();
+    $$('[data-cam-choice]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.camChoice === 'oui') === on)));
+    const d = info?.date ? new Date(`${info.date}T12:00:00Z`) : null;
+    $('#camDate').textContent = d && Number.isFinite(d.getTime())
+        ? `, recensées au ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`
+        : '';
+}
+
+function chooseCameras(on) {
+    if (on === camOn()) return;
+    store.set(KEY.cameras, on);
+    applyCameras();
+    if (on) {
+        const zoom = map.getZoom() < CAM_MIN_ZOOM ? 'Zoome sur la rue pour les voir. ' : '';
+        toast(`${zoom}Beaucoup de caméras manquent : une rue sans caméra sur la carte n'est pas une rue où tu n'es pas filmé·e.`, { ms: 8000 });
+    }
+}
+
 // ------------------------------------------------------------------ carte sans réseau
 
 function tileXY(lat, lng, z) {
@@ -2473,9 +2588,13 @@ async function prepareZone() {
         const [x1, y1] = tileXY(c.lat - dLat, c.lng + dLng, z);
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) urls.push(tileUrl(z, x, y));
     }
+    // Les caméras recensées de la zone aussi, affichées ou non : quelques Ko, et le serveur ne voit pas
+    // si elles servent (les carrés d'environ 6 km couvrent la zone que la carte lui montre déjà)
+    const cams = camInfo() ? carresPour(c.lat - dLat, c.lng - dLng, c.lat + dLat, c.lng + dLng, camInfo().zoom).map(camUrl) : [];
+    urls.push(...cams);
     const total = urls.length;
     // Une seule ligne dans le journal Transparence pour toute la zone (des centaines de morceaux)
-    logSent('GET', '/tiles/zone', { morceaux: total });
+    logSent('GET', '/tiles/zone', { morceaux: total, ...(cams.length ? { dont_cameras: cams.length } : {}) });
     let done = 0;
     let failed = 0;
     btn.disabled = true;
@@ -2585,7 +2704,7 @@ function sentLabel(method, url) {
     if (p.startsWith('/api/buddy/')) return method === 'POST' ? 'Binôme : message chiffré' : 'Binôme : relevé des messages chiffrés';
     if (p === '/api/cell/pair') return 'Code court : ta cellule confiée au serveur 12 h';
     if (p === '/api/cell/claim') return 'Code court : rejoindre une cellule';
-    if (p === '/tiles/zone') return 'Carte sans réseau : morceaux d\'environ 3 km autour du centre de la carte';
+    if (p === '/tiles/zone') return 'Carte sans réseau : morceaux d\'environ 3 km autour du centre de la carte, et les caméras recensées de la zone';
     return `${method} ${p}`;
 }
 
@@ -2604,9 +2723,12 @@ function sentDetail(e) {
 }
 
 function renderTransparence() {
-    const tiles = performance.getEntriesByType('resource').filter((r) => r.name.includes('/tiles/')).length;
+    const lus = performance.getEntriesByType('resource');
+    const tiles = lus.filter((r) => r.name.includes('/tiles/')).length;
+    const cams = lus.filter((r) => r.name.includes('/cameras/')).length;
     $('#transpTiles').textContent = `Carte : ${tiles} morceau${tiles > 1 ? 'x' : ''} affiché${tiles > 1 ? 's' : ''}, y compris ceux déjà gardés sur ce téléphone, qui ne repartent pas. `
-        + 'Ceux demandés au serveur lui montrent la zone affichée, souvent là où tu es, à 1 ou 2 km près.';
+        + 'Ceux demandés au serveur lui montrent la zone affichée, souvent là où tu es, à 1 ou 2 km près.'
+        + (cams ? ` Caméras recensées : ${cams} carré${cams > 1 ? 's' : ''} d'environ 6 km, qui montre${cams > 1 ? 'nt' : ''} la même zone, moins finement.` : '');
     const list = $('#transpLog');
     list.replaceChildren(...sentLog.map((e) => {
         const li = document.createElement('li');
@@ -2824,6 +2946,11 @@ function bindUi() {
         refreshAlert();
     });
 
+    $('#camSeg').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-cam-choice]');
+        if (b) chooseCameras(b.dataset.camChoice === 'oui');
+    });
+
     $('#zoneBtn').addEventListener('click', prepareZone);
     renderInstall();
     $('#installBtn').addEventListener('click', openInstall);
@@ -2925,6 +3052,7 @@ function bindUi() {
         retryMs = 3000;
         refreshConfig(4000).catch(() => { /* le flux réessaiera de lui-même */ }).finally(connect);
         loadWind();
+        camLayer?.redraw(); // les carrés de caméras ratés sans réseau sont redemandés
     });
     document.addEventListener('visibilitychange', onVisibility);
 }
@@ -2957,6 +3085,8 @@ async function refreshConfig(timeoutMs = 8000) {
     const old = state.config;
     state.config = { ...DEFAULT_CONFIG, ...c };
     if (map && c.tiles?.version !== old.tiles?.version) setupTiles();
+    if (map) applyCameras();
+    else renderCamChoice();
     if (old.demo && !state.config.demo) { state.pos = null; if (introSeen) watchPosition(); }
     renderCfg();
 }
@@ -2986,6 +3116,7 @@ async function init() {
     bindUi();
     buildGrids();
     initMap();
+    applyCameras();
     loadCache();
     renderNet();
     renderMedicUi();

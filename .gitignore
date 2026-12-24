@@ -10,3 +10,6 @@ cert/
 .vscode/
 .idea/
 *.log
+cameras/
+cameras.nouveau-*/
+cameras.ancien-*/

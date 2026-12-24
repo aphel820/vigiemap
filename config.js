@@ -152,6 +152,11 @@ export const Config = {
     windRefreshReliefMin: 15,
     reliefPath: process.env.RELIEF_FILE || null,
 
+    // Caméras recensées sur OpenStreetMap (calque éteint par défaut) : carrés préparés par `npm run cameras`
+    // dans cameras/ à la racine, ou dans le dossier donné par la variable CAMERAS_DIR. Lus sur le disque à
+    // chaque demande, jamais gardés en mémoire. Sans ce dossier, le calque est indisponible, rien d'autre.
+    camerasDir: process.env.CAMERAS_DIR || null,
+
     // Démo : faux signalements autour de la place de la République, et position simulée du téléphone
     demoCenter: [48.8675, 2.3637],
     demoPosition: [48.8666, 2.3652],

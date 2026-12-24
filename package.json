@@ -12,6 +12,7 @@
     "start": "node server.js",
     "demo": "node server.js --demo",
     "carte": "node scripts/carte.mjs",
+    "cameras": "node --expose-gc scripts/cameras.mjs",
     "postinstall": "node scripts/vendor.js",
     "test": "node scripts/tests.mjs"
   },

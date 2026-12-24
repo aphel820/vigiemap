@@ -19,7 +19,11 @@ numéro, sans rien à installer depuis un store.
   marqué « vu par ta cellule ». Le réglage « Fiables » ne prévient que pour ceux-là.
 - **Gazé·e ?** : les gestes à faire, et de quel côté sortir du nuage selon le vent.
 - **Sans réseau** : la carte de la zone préparée et les derniers dangers reçus restent affichés ; tes
-  signalements partent dès que le réseau revient.
+  signalements partent dès que le réseau revient, s'il revient dans les 10 minutes (au-delà, le danger
+  est trop ancien : Vigie te le dit et ne l'envoie pas).
+- **Caméras recensées** (éteintes par défaut) : les caméras de surveillance cartographiées par des
+  bénévoles sur OpenStreetMap, avec leur champ de vision estimé. Beaucoup manquent : une rue sans
+  caméra sur la carte n'est pas une rue où tu n'es pas filmé·e.
 
 ## Ce que Vigie protège, et ce qu'elle ne protège pas
 

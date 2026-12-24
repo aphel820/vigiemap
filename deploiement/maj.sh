@@ -7,9 +7,9 @@ set -euo pipefail
 
 cd /opt/vigie
 avant="$(sha256sum package-lock.json 2>/dev/null | cut -d' ' -f1 || true)"
-# Version précédente gardée pour un retour arrière (sans la carte ni les modules) :
+# Version précédente gardée pour un retour arrière (sans la carte, les caméras ni les modules) :
 #   tar -xzf /root/vigie-precedent.tgz -C /opt && chown -R vigie:vigie /opt/vigie && systemctl restart vigie
-tar -czf /root/vigie-precedent.tgz -C /opt --exclude='vigie/tiles.pmtiles*' --exclude=vigie/node_modules --exclude=vigie/cache vigie
+tar -czf /root/vigie-precedent.tgz -C /opt --exclude='vigie/tiles.pmtiles*' --exclude='vigie/cameras*' --exclude=vigie/node_modules --exclude=vigie/cache vigie
 # Extraite d'abord à part : une archive tronquée (envoi coupé) arrête tout ici, l'appli en ligne intacte.
 # Puis public/ et scripts/ sont remplacés en entier : un fichier qui en est retiré ne reste pas en ligne
 # (ailleurs, un fichier retiré reste sur le serveur, sans être servi : seul public/ l'est).

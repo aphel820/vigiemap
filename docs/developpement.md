@@ -27,6 +27,11 @@ npm run carte
 npm start
 ```
 
+Le calque « Caméras recensées » vient de `npm run cameras` (5 Go lus au fil du téléchargement,
+quelques minutes, 5 Mo écrits dans `cameras/`), ou de `node scripts/cameras.mjs --pbf=extrait.osm.pbf`
+pour un extrait déjà téléchargé (une région de Geofabrik suffit pour essayer). Sans lui, le calque
+n'apparaît pas dans les réglages.
+
 Hors démo, Vigie refuse de démarrer sans code medic : la variable `MEDIC_CODE`, au moins 16
 caractères tirés au hasard (`openssl rand -hex 12` en donne 24). En démo, le code est toujours `medic-demo`.
 Les codes de collectifs sont lus dans `/etc/vigie-medics.txt` (ou la variable `MEDIC_LIST`) : pour
@@ -83,17 +88,19 @@ l'avertissement, restent des alternatives.
 - `server.js` : API, flux temps réel par secteurs (SSE), carte (archive PMTiles lue par morceaux, ou proxy), relais des marques de cellule et des codes courts, relais binôme, démo
 - `pmtiles.mjs` : codec PMTiles v3 (lecteur par morceaux + écrivain)
 - `scripts/carte.mjs` : télécharge la carte de France (`npm run carte`)
+- `scripts/cameras.mjs` : prépare les caméras recensées par carrés (`npm run cameras`), lues dans les extraits OpenStreetMap de Geofabrik
 - `scripts/vendor.js` : copie Leaflet, protomaps-leaflet et la police, génère les styles jour et nuit de la carte
 - `scripts/build-pmtiles.mjs` : empaquette un dossier de tuiles existant en archive `.pmtiles`
-- `config.js` : zones couvertes (France), secteurs, durées, seuils, plafonds, chemin de la carte
+- `config.js` : zones couvertes (France), secteurs, durées, seuils, plafonds, chemins de la carte et des caméras
 - `public/index.html`, `public/app.css`, `public/js/app.js` : l'appli
 - `public/js/icons.js` : pictogrammes et types de signalements
 - `public/js/qr.js` : générateur de QR maison (cellule, binôme, adresse de Vigie)
 - `public/js/pow.js` : SHA-256 maison + preuve de travail anti-spam (module et worker)
 - `public/js/codes.js` : codes à partager (base32) et empreinte d'un code de collectif de medics, chargé aussi par le serveur
 - `public/js/vent.js` : points de relevé du vent d'un secteur et choix du plus proche, chargé aussi par le serveur
+- `public/js/cameras.js` : calque des caméras recensées (carrés à demander, dessin des champs de vision)
 - `relief.json`, `scripts/relief.mjs` : secteurs en relief, où le vent est relevé sur 9 points (à relancer seulement si les zones changent)
-- `public/sw.js` : hors ligne (coque et tuiles en cache, API jamais en cache)
+- `public/sw.js` : hors ligne (coque, tuiles et carrés de caméras en cache, API jamais en cache)
 - `deploiement/envoyer.sh`, `deploiement/installer.sh` : mise en ligne en une commande (envoi par Tor, installation complète sur Debian 13)
 - `deploiement/Caddyfile`, `deploiement/caddy-memoire.conf`, `deploiement/vigie.service` : mise en ligne (HTTPS sans journal, mémoire jamais sur disque, service système)
 - `scripts/mesure.mjs` : banc de mesure sur un petit téléphone simulé (Chrome, Chromium ou Edge sans fenêtre)

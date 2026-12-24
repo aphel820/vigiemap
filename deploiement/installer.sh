@@ -3,8 +3,8 @@
 # Vigie : installation complète sur un serveur Debian 13 neuf, en root.
 #   bash installer.sh vigiemap.org [/root/vigie.tgz]
 # Dans l'ordre : mises à jour, pare-feu, journaux en mémoire, SSH par clé seulement, Node.js 24,
-# Caddy, Vigie dans /opt/vigie, carte de France (3,8 Go), code medic, service système, HTTPS.
-# Relançable sans risque pour mettre à jour le code : la carte et le code medic déjà en place sont gardés.
+# Caddy, Vigie dans /opt/vigie, carte de France (3,8 Go), caméras recensées, code medic, service système, HTTPS.
+# Relançable sans risque pour mettre à jour le code : la carte, les caméras et le code medic déjà en place sont gardés.
 set -euo pipefail
 
 DOMAINE="${1:-}"
@@ -149,7 +149,7 @@ install -d -o vigie -g vigie -m 755 /opt/vigie
 # Version précédente gardée pour un retour arrière (sans la carte ni les modules) :
 #   tar -xzf /root/vigie-precedent.tgz -C /opt && chown -R vigie:vigie /opt/vigie && systemctl restart vigie
 if [ -f /opt/vigie/server.js ]; then
-    tar -czf /root/vigie-precedent.tgz -C /opt --exclude='vigie/tiles.pmtiles*' --exclude=vigie/node_modules --exclude=vigie/cache vigie
+    tar -czf /root/vigie-precedent.tgz -C /opt --exclude='vigie/tiles.pmtiles*' --exclude='vigie/cameras*' --exclude=vigie/node_modules --exclude=vigie/cache vigie
 fi
 tar -xzf "$ARCHIVE" -C /opt/vigie --strip-components=1 --no-same-owner
 # Aperçu des liens partagés : l'image et l'adresse de la page sont des adresses complètes, au domaine réel
@@ -163,6 +163,15 @@ if [ -f /opt/vigie/tiles.pmtiles ]; then
     echo "Carte déjà présente, gardée. Pour la rafraîchir : cd /opt/vigie && runuser -u vigie -- env HOME=/opt/vigie npm run carte"
 else
     runuser -u vigie -- env HOME=/opt/vigie npm run carte
+fi
+
+etape "Caméras recensées (5 Go lus au fil du téléchargement : quelques minutes)"
+if [ -f /opt/vigie/cameras/meta.json ]; then
+    echo "Caméras déjà préparées, gardées. Pour les rafraîchir : cd /opt/vigie && runuser -u vigie -- env HOME=/opt/vigie npm run cameras"
+else
+    # Facultatif : sans elles, le calque n'apparaît pas dans l'appli, rien d'autre ne change
+    runuser -u vigie -- env HOME=/opt/vigie npm run cameras \
+        || echo "Caméras non préparées. À relancer plus tard : cd /opt/vigie && runuser -u vigie -- env HOME=/opt/vigie npm run cameras"
 fi
 
 etape "Code medic"

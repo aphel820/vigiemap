@@ -162,6 +162,49 @@ en dev mais à ne pas garder en vrai : leur politique interdit le téléchargeme
 massif. `scripts/build-pmtiles.mjs` empaquette encore un dossier de tuiles images
 existant, si besoin.
 
+## Caméras recensées
+
+Un calque éteint par défaut (Réglages) : les caméras de surveillance cartographiées par
+des bénévoles sur OpenStreetMap (`man_made=surveillance`), avec leur champ de vision
+estimé.
+
+```bash
+npm run cameras                                  # lit les extraits Geofabrik de la France, prépare cameras/
+node scripts/cameras.mjs --pbf=extrait.osm.pbf   # ou depuis un extrait déjà téléchargé
+```
+
+- **Jamais un autre service** : le téléphone ne demande les caméras qu'au serveur Vigie.
+  Interroger Overpass depuis le téléphone dirait à un tiers quelle zone la personne
+  regarde. Le serveur les prépare à l'avance pour toute la France, rangées par carrés
+  d'environ 6 km (tuiles de zoom 12), et les sert comme des fichiers, sans cache ni
+  date, comme les tuiles. Un carré montre au serveur la zone regardée moins finement que
+  les morceaux de carte, qu'il voit déjà.
+- **Petit serveur** : `scripts/cameras.mjs` lit les extraits de Geofabrik (métropole
+  avec la Corse, puis chaque département d'outre-mer : 5,2 Go en tout) au fil du
+  téléchargement, sans les écrire sur le disque, empreinte MD5 vérifiée. Environ 3 min,
+  185 Mo de mémoire au plus. Le résultat remplace l'ancien d'un coup ; une construction
+  ratée (réseau coupé, empreinte fausse) laisse l'ancien en place. Le serveur relit
+  chaque carré sur le disque : rien en mémoire, et des carrés refaits sont servis dans
+  la minute, sans redémarrage. À refaire une fois par mois, avec la carte.
+- **Poids** (décembre 2026) : 77 415 caméras dans 3 593 carrés, 0,48 Mo compressés
+  (1,9 Mo en clair), 5,3 Mo sur le disque. Le plus gros carré (Paris centre, 2 393
+  caméras) fait 9 Ko.
+- **Champ de vision** : le modèle de Surveillance under Surveillance.
+  Portée de 7 fois la hauteur (5 m si elle manque, bornée entre
+  3 et 12 m), cône de 60° pour une caméra fixe orientée, demi-cercle pour un dôme
+  orienté, cercle sinon. Ni les murs ni les arbres ne sont pris en compte. Écartés : les
+  gardiens (`surveillance:type=guard`) et les caméras d'intérieur. Les caméras dessinées
+  en ligne ou en surface (une trentaine) ne sont pas reprises.
+- **Dessin** : sur le téléphone, à partir du zoom 15, tous les champs fondus en une
+  seule teinte (la zone filmée) et un point par caméra, en magenta : aucun type de danger n'a cette
+  couleur, et le blanc d'abord choisi se confondait avec le gaz. Rien ne capte le doigt :
+  viser un danger reste possible au-dessus.
+- **Hors ligne** : « Préparer la zone » garde aussi les carrés de la zone.
+- **Pas de chemin** : Vigie montre, sans proposer d'itinéraire « hors champ ». La carte
+  est très incomplète : en tirer un chemin sûr mettrait en danger.
+- **Mention** : « caméras ODbL, champs Sunders » en bas de la carte ; le détail (licence
+  ODbL, Surveillance under Surveillance) dans les réglages et dans Transparence.
+
 ## Batterie et petits téléphones
 
 Ce qui coûte le plus, dans l'ordre : le GPS, la radio (chaque échange réseau la
